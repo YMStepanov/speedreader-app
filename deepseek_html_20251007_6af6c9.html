@@ -1,0 +1,1843 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SpeedReader - Скорочтение</title>
+    <script src="https://unpkg.com/@vkontakte/vk-bridge/dist/browser.min.js"></script>
+    <!-- Библиотеки для обработки документов -->
+    <script src="https://unpkg.com/mammoth@1.6.0/mammoth.browser.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #4568F6;
+            --primary-dark: #3A5AE0;
+            --secondary-color: #818C99;
+            --background-color: #FFFFFF;
+            --surface-color: #F5F5F7;
+            --text-color: #000000;
+            --text-secondary: #818C99;
+            --border-color: #D7D8D9;
+            --success-color: #4BB34B;
+            --warning-color: #FFA000;
+            --error-color: #FF3347;
+            --shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+            --radius: 8px;
+            --word-font-size: 48px;
+        }
+
+        [data-theme="dark"] {
+            --background-color: #19191A;
+            --surface-color: #232324;
+            --text-color: #FFFFFF;
+            --text-secondary: #76787A;
+            --border-color: #363738;
+        }
+
+        [data-theme="sepia"] {
+            --background-color: #FEFCE8;
+            --surface-color: #FEF3C7;
+            --text-color: #451A03;
+            --text-secondary: #92400E;
+            --border-color: #FBBF24;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, system-ui, sans-serif;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            transition: all 0.3s ease;
+            min-height: 100vh;
+            line-height: 1.6;
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        .custom-background {
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+        }
+
+        /* VK адаптации */
+        .vk-adapted {
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+
+        /* Шапка */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color);
+            background-color: var(--surface-color);
+            box-shadow: var(--shadow);
+        }
+
+        .logo {
+            font-size: 1.25rem;
+            font-weight: bold;
+            color: var(--primary-color);
+        }
+
+        .nav {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Кнопки */
+        .btn {
+            border: none;
+            padding: 8px 16px;
+            border-radius: var(--radius);
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            font-weight: 500;
+        }
+
+        .btn-primary {
+            background-color: var(--primary-color);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background-color: var(--primary-dark);
+        }
+
+        .btn-secondary {
+            background-color: var(--surface-color);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+        }
+
+        .btn-secondary:hover {
+            background-color: var(--border-color);
+        }
+
+        .btn-large {
+            padding: 12px 24px;
+            font-size: 16px;
+        }
+
+        .btn-premium {
+            background: linear-gradient(135deg, #FFA000, #FF7043);
+            color: white;
+            font-weight: 600;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        /* Основной контент */
+        .main {
+            max-width: 100%;
+            margin: 0 auto;
+            padding: 16px;
+            min-height: calc(100vh - 60px);
+        }
+
+        /* Экран приветствия */
+        .intro-screen {
+            text-align: center;
+            padding: 32px 16px;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+
+        .intro-content h1 {
+            font-size: 2rem;
+            margin-bottom: 16px;
+            background: linear-gradient(135deg, var(--primary-color), #8B5CF6);
+            background-clip: text;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .intro-content p {
+            font-size: 1.125rem;
+            color: var(--text-secondary);
+            margin-bottom: 32px;
+        }
+
+        .intro-features {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 12px;
+            margin-bottom: 32px;
+        }
+
+        .feature {
+            padding: 16px;
+            background-color: var(--surface-color);
+            border-radius: var(--radius);
+            border: 1px solid var(--border-color);
+            text-align: center;
+        }
+
+        /* Область чтения */
+        .reader-screen {
+            display: none;
+            min-height: 70vh;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .reader-screen.active {
+            display: flex;
+        }
+
+        .file-drop-zone {
+            border: 2px dashed var(--border-color);
+            border-radius: var(--radius);
+            padding: 32px 20px;
+            text-align: center;
+            transition: all 0.3s ease;
+            background-color: var(--surface-color);
+        }
+
+        .file-drop-zone.drag-over {
+            border-color: var(--primary-color);
+            background-color: rgba(69, 104, 246, 0.05);
+        }
+
+        .drop-zone-content {
+            max-width: 400px;
+            margin: 0 auto;
+        }
+
+        .drop-icon {
+            font-size: 2.5rem;
+            margin-bottom: 12px;
+            opacity: 0.7;
+        }
+
+        .file-info {
+            font-size: 14px;
+            color: var(--text-secondary);
+            margin-top: 8px;
+        }
+
+        .supported-formats {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            margin: 12px 0;
+        }
+
+        .format-badge {
+            background: var(--primary-color);
+            color: white;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .reading-area {
+            flex: 1;
+            display: none;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .reading-area.active {
+            display: flex;
+        }
+
+        /* Отображение слова */
+        .word-display {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 200px;
+            padding: 20px;
+        }
+
+        .word {
+            font-size: var(--word-font-size);
+            font-weight: 600;
+            text-align: center;
+            line-height: 1.2;
+            transition: opacity 0.1s ease;
+        }
+
+        .word .anchor {
+            color: var(--primary-color);
+        }
+
+        .word.fade-in {
+            animation: fadeIn 0.1s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0.7; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Информация о файле */
+        .file-info-bar {
+            display: none;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            background-color: var(--surface-color);
+            border-radius: var(--radius);
+            border: 1px solid var(--border-color);
+            font-size: 14px;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .file-info-bar.active {
+            display: flex;
+        }
+
+        /* Прогресс */
+        .progress-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .progress-bar {
+            flex: 1;
+            height: 6px;
+            background-color: var(--border-color);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background-color: var(--primary-color);
+            transition: width 0.3s ease;
+            width: 0%;
+        }
+
+        .progress-text {
+            font-size: 14px;
+            color: var(--text-secondary);
+            min-width: 50px;
+        }
+
+        /* Панель управления */
+        .control-panel {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .control-btn {
+            background: var(--surface-color);
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            padding: 10px;
+            cursor: pointer;
+            font-size: 1.125rem;
+            transition: all 0.2s;
+            min-width: 44px;
+            min-height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .control-btn:hover {
+            background-color: var(--border-color);
+        }
+
+        .control-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-play-pause {
+            background-color: var(--primary-color);
+            color: white;
+            min-width: 52px;
+        }
+
+        /* Настройки скорости */
+        .speed-control {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            padding: 12px;
+            background-color: var(--surface-color);
+            border-radius: var(--radius);
+            border: 1px solid var(--border-color);
+        }
+
+        .speed-control label {
+            font-weight: 500;
+            min-width: 140px;
+            text-align: center;
+        }
+
+        .slider {
+            flex: 1;
+            max-width: 280px;
+            height: 6px;
+            border-radius: 3px;
+            background: var(--border-color);
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: var(--primary-color);
+            cursor: pointer;
+        }
+
+        .slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: var(--primary-color);
+            cursor: pointer;
+            border: none;
+        }
+
+        /* Дополнительные контролы */
+        .additional-controls {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+        }
+
+        /* Модальные окна */
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            padding: 16px;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background-color: var(--background-color);
+            padding: 20px;
+            border-radius: var(--radius);
+            max-width: 480px;
+            width: 100%;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: var(--shadow);
+        }
+
+        .modal h2 {
+            margin-bottom: 16px;
+            color: var(--text-color);
+        }
+
+        .setting-group {
+            margin-bottom: 16px;
+        }
+
+        .setting-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+        }
+
+        .form-group {
+            margin-bottom: 12px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 500;
+        }
+
+        .form-group input,
+        .form-group select {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            background-color: var(--surface-color);
+            color: var(--text-color);
+            font-size: 14px;
+        }
+
+        .color-inputs {
+            display: flex;
+            gap: 12px;
+            margin-top: 8px;
+        }
+
+        .color-input {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .color-input input[type="color"] {
+            width: 100%;
+            height: 40px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            cursor: pointer;
+        }
+
+        .background-preview {
+            width: 100%;
+            height: 80px;
+            border: 1px solid var(--border-color);
+            border-radius: var(--radius);
+            margin-top: 8px;
+            background-size: cover;
+            background-position: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-secondary);
+            font-size: 14px;
+        }
+
+        .modal-actions,
+        .form-actions {
+            display: flex;
+            gap: 12px;
+            justify-content: flex-end;
+            margin-top: 20px;
+        }
+
+        /* Состояние загрузки */
+        .loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            font-size: 16px;
+            color: var(--text-secondary);
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .loading::after {
+            content: '';
+            width: 24px;
+            height: 24px;
+            border: 2px solid var(--border-color);
+            border-top: 2px solid var(--primary-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        /* Уведомления */
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 16px;
+            padding: 12px 16px;
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            z-index: 1001;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            max-width: 360px;
+            transform: translateX(150%);
+            transition: transform 0.3s ease;
+        }
+
+        .notification.show {
+            transform: translateX(0);
+        }
+
+        .notification.success {
+            background-color: var(--success-color);
+            color: white;
+        }
+
+        .notification.error {
+            background-color: var(--error-color);
+            color: white;
+        }
+
+        .notification.warning {
+            background-color: var(--warning-color);
+            color: white;
+        }
+
+        .notification.info {
+            background-color: var(--primary-color);
+            color: white;
+        }
+
+        .notification .close-btn {
+            background: none;
+            border: none;
+            color: inherit;
+            font-size: 1.125rem;
+            cursor: pointer;
+            margin-left: auto;
+        }
+
+        /* Адаптивность для VK */
+        @media (max-width: 768px) {
+            .header {
+                padding: 12px;
+                flex-direction: column;
+                gap: 12px;
+            }
+
+            .main {
+                padding: 12px;
+            }
+
+            .intro-content h1 {
+                font-size: 1.5rem;
+            }
+
+            .control-panel {
+                gap: 4px;
+            }
+
+            .control-btn {
+                min-width: 44px;
+                min-height: 44px;
+                padding: 8px;
+            }
+
+            .speed-control {
+                flex-direction: column;
+                gap: 8px;
+            }
+
+            .speed-control label {
+                min-width: auto;
+            }
+
+            .modal-content {
+                padding: 16px;
+            }
+
+            .modal-actions {
+                flex-direction: column;
+            }
+
+            .word {
+                font-size: 32px;
+            }
+
+            .color-inputs {
+                flex-direction: column;
+            }
+
+            .file-drop-zone {
+                padding: 20px 16px;
+            }
+
+            .supported-formats {
+                gap: 4px;
+            }
+
+            .format-badge {
+                font-size: 10px;
+                padding: 3px 6px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .intro-features {
+                grid-template-columns: 1fr;
+            }
+
+            .word {
+                font-size: 28px;
+            }
+
+            .file-drop-zone {
+                padding: 16px 12px;
+            }
+
+            .notification {
+                right: 12px;
+                left: 12px;
+                max-width: none;
+            }
+        }
+
+        /* Улучшения для касаний */
+        @media (hover: none) and (pointer: coarse) {
+            .control-btn {
+                min-width: 48px;
+                min-height: 48px;
+            }
+
+            .btn {
+                padding: 12px 16px;
+            }
+        }
+
+        /* Утилиты */
+        .hidden {
+            display: none !important;
+        }
+
+        .text-center {
+            text-align: center;
+        }
+    </style>
+</head>
+<body class="vk-adapted">
+    <!-- Уведомления -->
+    <div class="notification" id="notification"></div>
+
+    <!-- Шапка -->
+    <header class="header">
+        <div class="logo">SpeedReader</div>
+        <nav class="nav">
+            <button class="btn btn-secondary" id="aboutBtn">О сервисе</button>
+        </nav>
+    </header>
+
+    <!-- Основной экран -->
+    <main class="main">
+        <!-- Экран приветствия -->
+        <div class="intro-screen" id="introScreen">
+            <div class="intro-content">
+                <h1>Тренируйте скорость чтения</h1>
+                <p>Загрузите текстовый файл и начните тренировку</p>
+                <div class="intro-features">
+                    <div class="feature">📖 Все текстовые форматы</div>
+                    <div class="feature">⚡ Настройка скорости 60-1200 WPM</div>
+                    <div class="feature">🎨 Кастомизация фона и текста</div>
+                    <div class="feature">🎯 Режим полного экрана</div>
+                </div>
+                <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+                    <button class="btn btn-primary btn-large" id="startReadingBtn">Начать чтение</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Рабочий экран -->
+        <div class="reader-screen" id="readerScreen">
+            <!-- Область drag & drop -->
+            <div class="file-drop-zone" id="fileDropZone">
+                <div class="drop-zone-content">
+                    <div class="drop-icon">📁</div>
+                    <h3>Загрузите текстовый файл</h3>
+                    <p>Перетащите файл сюда или выберите его на компьютере</p>
+                    
+                    <div class="supported-formats">
+                        <span class="format-badge">TXT</span>
+                        <span class="format-badge">PDF</span>
+                        <span class="format-badge">DOC/DOCX</span>
+                        <span class="format-badge">RTF</span>
+                        <span class="format-badge">EPUB</span>
+                        <span class="format-badge">ODT</span>
+                        <span class="format-badge">XLS/XLSX</span>
+                    </div>
+                    
+                    <p class="file-info">Максимальный размер: 10 МБ</p>
+                    <button class="btn btn-secondary" id="browseFilesBtn">Выберите файл</button>
+                    <input type="file" id="fileInput" accept=".txt,.pdf,.doc,.docx,.rtf,.epub,.odt,.xls,.xlsx,.csv" class="hidden">
+                </div>
+            </div>
+
+            <!-- Область чтения -->
+            <div class="reading-area" id="readingArea">
+                <!-- Информация о файле -->
+                <div class="file-info-bar" id="fileInfoBar">
+                    <span id="fileName"></span>
+                    <span id="fileStats"></span>
+                </div>
+                
+                <!-- Отображение слова -->
+                <div class="word-display">
+                    <div class="word" id="currentWord">Загрузите файл для начала чтения</div>
+                </div>
+                
+                <!-- Панель прогресса -->
+                <div class="progress-container">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressFill"></div>
+                    </div>
+                    <div class="progress-text" id="progressText">0%</div>
+                </div>
+
+                <!-- Панель управления -->
+                <div class="control-panel">
+                    <button class="control-btn" id="openAnotherBtn" title="Открыть другой документ">
+                        📂
+                    </button>
+                    <button class="control-btn" id="prevWordBtn" title="Предыдущее слово" disabled>
+                        ⬅️
+                    </button>
+                    <button class="control-btn btn-play-pause" id="playPauseBtn" title="Старт/Пауза (Пробел)" disabled>
+                        ▶️
+                    </button>
+                    <button class="control-btn" id="nextWordBtn" title="Следующее слово" disabled>
+                        ➡️
+                    </button>
+                </div>
+
+                <!-- Настройки скорости -->
+                <div class="speed-control">
+                    <label for="speedSlider">Скорость: <span id="speedValue">300</span> WPM</label>
+                    <input type="range" id="speedSlider" min="60" max="1200" step="10" value="300" class="slider">
+                    <button class="control-btn" id="decreaseSpeedBtn">-</button>
+                    <button class="control-btn" id="increaseSpeedBtn">+</button>
+                </div>
+
+                <!-- Дополнительные контролы -->
+                <div class="additional-controls">
+                    <button class="control-btn" id="fullscreenBtn" title="Полноэкранный режим (F)">
+                        📺
+                    </button>
+                    <button class="control-btn" id="settingsBtn" title="Настройки">
+                        ⚙️
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Модальные окна -->
+    <div class="modal" id="settingsModal">
+        <div class="modal-content">
+            <h2>Настройки чтения</h2>
+            
+            <div class="setting-group">
+                <label for="fontSizeSlider">Размер шрифта: <span id="fontSizeValue">48px</span></label>
+                <input type="range" id="fontSizeSlider" min="24" max="72" value="48" class="slider">
+            </div>
+
+            <div class="setting-group">
+                <label for="themeSelect">Тема:</label>
+                <select id="themeSelect">
+                    <option value="light">Светлая</option>
+                    <option value="dark">Тёмная</option>
+                    <option value="sepia">Сепия</option>
+                </select>
+            </div>
+
+            <div class="setting-group">
+                <label>
+                    <input type="checkbox" id="pausePunctuation" checked>
+                    Паузы после пунктуации
+                </label>
+            </div>
+
+            <div class="setting-group">
+                <label>
+                    <input type="checkbox" id="showAnchor">
+                    Показывать якорную букву
+                </label>
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn btn-primary" id="saveSettingsBtn">Сохранить</button>
+                <button class="btn btn-secondary" id="closeSettingsBtn">Закрыть</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Инициализация PDF.js
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        // VK Bridge инициализация
+        class VKIntegration {
+            constructor() {
+                this.isVK = typeof vkBridge !== 'undefined';
+                this.init();
+            }
+
+            async init() {
+                if (this.isVK) {
+                    try {
+                        await vkBridge.send('VKWebAppInit', {});
+                        console.log('VK Bridge инициализирован');
+                        this.adaptForVK();
+                    } catch (error) {
+                        console.error('Ошибка инициализации VK Bridge:', error);
+                    }
+                }
+            }
+
+            adaptForVK() {
+                document.body.classList.add('vk-adapted');
+            }
+        }
+
+        // Вспомогательные функции
+        const Utils = {
+            delay(ms) {
+                return new Promise(resolve => setTimeout(resolve, ms));
+            },
+
+            readFileAsArrayBuffer(file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => resolve(e.target.result);
+                    reader.onerror = () => reject(new Error('Ошибка чтения файла'));
+                    reader.readAsArrayBuffer(file);
+                });
+            },
+
+            readFileAsText(file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => resolve(e.target.result);
+                    reader.onerror = () => reject(new Error('Ошибка чтения файла'));
+                    reader.readAsText(file, 'UTF-8');
+                });
+            },
+
+            showNotification(message, type = 'info', duration = 4000) {
+                const notification = document.getElementById('notification');
+                notification.innerHTML = '';
+                notification.textContent = message;
+                notification.className = `notification ${type}`;
+                
+                const closeBtn = document.createElement('button');
+                closeBtn.className = 'close-btn';
+                closeBtn.innerHTML = '&times;';
+                closeBtn.onclick = () => {
+                    notification.classList.remove('show');
+                };
+                notification.appendChild(closeBtn);
+                
+                notification.classList.add('show');
+                
+                setTimeout(() => {
+                    if (notification.classList.contains('show')) {
+                        notification.classList.remove('show');
+                    }
+                }, duration);
+            },
+
+            // Улучшенная функция декодирования с поддержкой разных кодировок
+            async decodeText(arrayBuffer, encoding = 'auto') {
+                const encodingsToTry = [
+                    'UTF-8',
+                    'windows-1251',
+                    'ISO-8859-5',
+                    'KOI8-R',
+                    'windows-1252',
+                    'ISO-8859-1',
+                ];
+
+                if (encoding !== 'auto' && encoding !== 'UTF-8') {
+                    encodingsToTry.unshift(encoding);
+                }
+
+                for (const enc of encodingsToTry) {
+                    try {
+                        const decoder = new TextDecoder(enc);
+                        const decoded = decoder.decode(arrayBuffer);
+                        
+                        if (this.isValidText(decoded)) {
+                            console.log('Успешное декодирование с кодировкой:', enc);
+                            return decoded;
+                        }
+                    } catch (error) {
+                        continue;
+                    }
+                }
+
+                // Fallback: UTF-8 с игнорированием ошибок
+                try {
+                    const decoder = new TextDecoder('UTF-8');
+                    return decoder.decode(arrayBuffer);
+                } catch (error) {
+                    throw new Error('Не удалось декодировать файл');
+                }
+            },
+
+            isValidText(text) {
+                if (!text || text.length === 0) return false;
+                
+                // Проверяем, что текст содержит разумное количество букв и символов
+                const letterCount = (text.match(/[a-zA-Zа-яА-Я]/g) || []).length;
+                const totalChars = text.length;
+                
+                return letterCount > totalChars * 0.1; // Хотя бы 10% букв
+            },
+
+            // Функция для извлечения текста из различных форматов
+            async extractTextFromFile(file, arrayBuffer) {
+                const extension = file.name.toLowerCase().split('.').pop();
+                
+                try {
+                    switch (extension) {
+                        case 'txt':
+                            return await this.decodeText(arrayBuffer, 'auto');
+                            
+                        case 'pdf':
+                            return await this.extractTextFromPDF(arrayBuffer);
+                            
+                        case 'doc':
+                        case 'docx':
+                            return await this.extractTextFromDOCX(arrayBuffer);
+                            
+                        case 'rtf':
+                            return await this.extractTextFromRTF(arrayBuffer);
+                            
+                        case 'xls':
+                        case 'xlsx':
+                        case 'csv':
+                            return await this.extractTextFromExcel(arrayBuffer, extension);
+                            
+                        case 'odt':
+                            return await this.extractTextFromODT(arrayBuffer);
+                            
+                        case 'epub':
+                            return await this.extractTextFromEPUB(arrayBuffer);
+                            
+                        default:
+                            // Пробуем как обычный текст
+                            return await this.decodeText(arrayBuffer, 'auto');
+                    }
+                } catch (error) {
+                    console.error(`Ошибка извлечения текста из ${extension}:`, error);
+                    throw new Error(`Не удалось обработать файл ${extension.toUpperCase()}: ${error.message}`);
+                }
+            },
+
+            // Извлечение текста из PDF
+            async extractTextFromPDF(arrayBuffer) {
+                try {
+                    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                    let fullText = '';
+                    
+                    for (let i = 1; i <= pdf.numPages; i++) {
+                        const page = await pdf.getPage(i);
+                        const textContent = await page.getTextContent();
+                        const pageText = textContent.items.map(item => item.str).join(' ');
+                        fullText += pageText + '\n';
+                    }
+                    
+                    return fullText;
+                } catch (error) {
+                    throw new Error('Ошибка чтения PDF: ' + error.message);
+                }
+            },
+
+            // Извлечение текста из DOCX
+            async extractTextFromDOCX(arrayBuffer) {
+                try {
+                    const result = await mammoth.extractRawText({ arrayBuffer });
+                    if (result.value) {
+                        return result.value;
+                    } else {
+                        throw new Error(result.message || 'Неизвестная ошибка');
+                    }
+                } catch (error) {
+                    throw new Error('Ошибка чтения DOCX: ' + error.message);
+                }
+            },
+
+            // Извлечение текста из RTF (базовое)
+            async extractTextFromRTF(arrayBuffer) {
+                try {
+                    const text = await this.decodeText(arrayBuffer, 'windows-1251');
+                    // Базовая очистка RTF-разметки
+                    return text
+                        .replace(/\\[^{}]+|{[^{}]*}/g, '') // Удаляем RTF-команды
+                        .replace(/\s+/g, ' ') // Нормализуем пробелы
+                        .trim();
+                } catch (error) {
+                    throw new Error('Ошибка чтения RTF: ' + error.message);
+                }
+            },
+
+            // Извлечение текста из Excel
+            async extractTextFromExcel(arrayBuffer, extension) {
+                try {
+                    let data;
+                    if (extension === 'csv') {
+                        const text = await this.decodeText(arrayBuffer, 'auto');
+                        data = XLSX.read(text, { type: 'string' });
+                    } else {
+                        data = XLSX.read(arrayBuffer, { type: 'array' });
+                    }
+                    
+                    let fullText = '';
+                    data.SheetNames.forEach(sheetName => {
+                        const worksheet = data.Sheets[sheetName];
+                        const sheetText = XLSX.utils.sheet_to_txt(worksheet);
+                        fullText += sheetText + '\n';
+                    });
+                    
+                    return fullText;
+                } catch (error) {
+                    throw new Error('Ошибка чтения Excel: ' + error.message);
+                }
+            },
+
+            // Извлечение текста из ODT (базовое)
+            async extractTextFromODT(arrayBuffer) {
+                try {
+                    // ODT - это zip-архив, содержащий XML
+                    const text = await this.decodeText(arrayBuffer, 'UTF-8');
+                    // Базовая очистка XML-тегов
+                    return text
+                        .replace(/<[^>]+>/g, ' ') // Удаляем XML-теги
+                        .replace(/\s+/g, ' ') // Нормализуем пробелы
+                        .trim();
+                } catch (error) {
+                    throw new Error('Ошибка чтения ODT: ' + error.message);
+                }
+            },
+
+            // Извлечение текста из EPUB (базовое)
+            async extractTextFromEPUB(arrayBuffer) {
+                try {
+                    // EPUB - это zip-архив, но для простоты обрабатываем как текст
+                    const text = await this.decodeText(arrayBuffer, 'UTF-8');
+                    // Базовая очистка HTML/XML-тегов
+                    return text
+                        .replace(/<[^>]+>/g, ' ') // Удаляем HTML-теги
+                        .replace(/\s+/g, ' ') // Нормализуем пробелы
+                        .trim();
+                } catch (error) {
+                    throw new Error('Ошибка чтения EPUB: ' + error.message);
+                }
+            }
+        };
+
+        class TextParser {
+            constructor() {
+                this.sentenceEnders = new Set(['.', '!', '?', '…']);
+            }
+
+            async parseText(text, encoding = 'auto') {
+                try {
+                    console.log('Начало обработки текста, кодировка:', encoding);
+                    
+                    const normalized = this.normalizeText(text);
+                    if (!normalized || normalized.trim().length === 0) {
+                        throw new Error('Файл не содержит текста');
+                    }
+                    
+                    const words = this.tokenizeWords(normalized);
+                    const stats = this.calculateStats(text, words);
+                    
+                    console.log('Обработка завершена. Слов:', words.length);
+                    
+                    return { 
+                        words, 
+                        stats, 
+                        originalText: text,
+                        detectedEncoding: encoding 
+                    };
+                } catch (error) {
+                    console.error('Ошибка обработки текста:', error);
+                    throw new Error('Не удалось обработать текст: ' + error.message);
+                }
+            }
+
+            normalizeText(text) {
+                return text
+                    .replace(/\r\n/g, '\n')
+                    .replace(/\r/g, '\n')
+                    .replace(/\n+/g, '\n')
+                    .replace(/[ \t]+/g, ' ')
+                    .replace(/[^\S\r\n]+/g, ' ') // Нормализуем все пробельные символы
+                    .trim();
+            }
+
+            tokenizeWords(text) {
+                const words = [];
+                const regex = /([\wа-яёА-ЯЁ\-']+|[.,!?;:—…"()\[\]])/g;
+                let match;
+                
+                while ((match = regex.exec(text)) !== null) {
+                    const token = match[0];
+                    
+                    if (this.isPunctuation(token)) {
+                        words.push({ type: 'punctuation', content: token });
+                    } else {
+                        words.push({ 
+                            type: 'word', 
+                            content: token
+                        });
+                    }
+                }
+                
+                return words;
+            }
+
+            calculateStats(text, words) {
+                const charCount = text.replace(/\s/g, '').length;
+                const wordCount = words.filter(w => w.type === 'word').length;
+                const pageSize = 1800;
+                const pages = charCount / pageSize;
+                
+                return {
+                    charCount,
+                    wordCount,
+                    pages: Math.ceil(pages),
+                    estimatedReadingTime: Math.ceil(wordCount / 300)
+                };
+            }
+
+            isPunctuation(token) {
+                return /^[.,!?;:—…"()\[\]]$/.test(token);
+            }
+        }
+
+        class PlayerEngine {
+            constructor() {
+                this.words = [];
+                this.currentIndex = 0;
+                this.isPlaying = false;
+                this.speed = 300;
+                this.lastTimestamp = 0;
+                this.accumulator = 0;
+                this.animationFrame = null;
+                
+                this.settings = {
+                    pauseAfterPunctuation: true,
+                    pauseMultiplier: 2.0,
+                    showAnchor: false
+                };
+                
+                this.callbacks = {
+                    onWordChange: null,
+                    onPlayStateChange: null,
+                    onProgress: null
+                };
+            }
+
+            setCallbacks(callbacks) {
+                this.callbacks = { ...this.callbacks, ...callbacks };
+            }
+
+            loadText(parsedText) {
+                this.words = parsedText.words;
+                this.currentIndex = 0;
+            }
+
+            getCurrentWord() {
+                if (this.currentIndex >= this.words.length) return null;
+                const word = this.words[this.currentIndex];
+                
+                if (this.settings.showAnchor && word.type === 'word') {
+                    const anchorPos = Math.floor(word.content.length / 3);
+                    return {
+                        ...word,
+                        display: {
+                            before: word.content.slice(0, anchorPos),
+                            anchor: word.content.slice(anchorPos, anchorPos + 1),
+                            after: word.content.slice(anchorPos + 1)
+                        }
+                    };
+                }
+                
+                return word;
+            }
+
+            play() {
+                if (this.isPlaying || this.currentIndex >= this.words.length) return;
+                
+                this.isPlaying = true;
+                this.lastTimestamp = performance.now();
+                this.accumulator = 0;
+                this.animationFrame = requestAnimationFrame(this.loop.bind(this));
+                
+                if (this.callbacks.onPlayStateChange) {
+                    this.callbacks.onPlayStateChange(this.isPlaying);
+                }
+            }
+
+            pause() {
+                this.isPlaying = false;
+                if (this.animationFrame) {
+                    cancelAnimationFrame(this.animationFrame);
+                    this.animationFrame = null;
+                }
+                
+                if (this.callbacks.onPlayStateChange) {
+                    this.callbacks.onPlayStateChange(this.isPlaying);
+                }
+            }
+
+            loop(currentTime) {
+                if (!this.isPlaying) return;
+                
+                const delta = currentTime - this.lastTimestamp;
+                this.lastTimestamp = currentTime;
+                this.accumulator += delta;
+                
+                const interval = this.calculateInterval();
+                
+                while (this.accumulator >= interval) {
+                    if (!this.nextWord()) {
+                        this.pause();
+                        return;
+                    }
+                    this.accumulator -= interval;
+                }
+                
+                this.animationFrame = requestAnimationFrame(this.loop.bind(this));
+            }
+
+            nextWord() {
+                if (this.currentIndex >= this.words.length - 1) return false;
+                
+                this.currentIndex++;
+                
+                if (this.callbacks.onWordChange) this.callbacks.onWordChange(this.getCurrentWord());
+                if (this.callbacks.onProgress) this.callbacks.onProgress(this.getProgress());
+                
+                return true;
+            }
+
+            previousWord() {
+                if (this.currentIndex > 0) {
+                    this.currentIndex--;
+                    
+                    if (this.callbacks.onWordChange) this.callbacks.onWordChange(this.getCurrentWord());
+                    if (this.callbacks.onProgress) this.callbacks.onProgress(this.getProgress());
+                    return true;
+                }
+                return false;
+            }
+
+            calculateInterval() {
+                let baseInterval = 60000 / this.speed;
+                
+                if (this.settings.pauseAfterPunctuation && this.currentIndex > 0) {
+                    const previousWord = this.words[this.currentIndex - 1];
+                    if (previousWord && previousWord.type === 'punctuation' && 
+                        ['.', '!', '?', '…', ':', ';', '—'].includes(previousWord.content)) {
+                        baseInterval *= this.settings.pauseMultiplier;
+                    }
+                }
+                
+                return baseInterval;
+            }
+
+            setSpeed(wpm) {
+                this.speed = Math.max(60, Math.min(1200, wpm));
+            }
+
+            getProgress() {
+                return this.words.length === 0 ? 0 : (this.currentIndex / this.words.length) * 100;
+            }
+        }
+
+        class SpeedReaderApp {
+            constructor() {
+                this.parser = new TextParser();
+                this.player = new PlayerEngine();
+                this.currentFile = null;
+                this.parsedText = null;
+                this.isFileLoaded = false;
+                this.speed = 300;
+                this.vkApp = new VKIntegration();
+                
+                this.init();
+            }
+
+            init() {
+                this.cacheElements();
+                this.bindEvents();
+                this.showReaderScreen();
+                this.loadSettings();
+            }
+
+            cacheElements() {
+                // Основные экраны
+                this.introScreen = document.getElementById('introScreen');
+                this.readerScreen = document.getElementById('readerScreen');
+                this.fileDropZone = document.getElementById('fileDropZone');
+                this.readingArea = document.getElementById('readingArea');
+                
+                // Элементы отображения
+                this.currentWord = document.getElementById('currentWord');
+                this.progressFill = document.getElementById('progressFill');
+                this.progressText = document.getElementById('progressText');
+                this.fileInfoBar = document.getElementById('fileInfoBar');
+                this.fileName = document.getElementById('fileName');
+                this.fileStats = document.getElementById('fileStats');
+                
+                // Кнопки управления
+                this.playPauseBtn = document.getElementById('playPauseBtn');
+                this.prevWordBtn = document.getElementById('prevWordBtn');
+                this.nextWordBtn = document.getElementById('nextWordBtn');
+                this.openAnotherBtn = document.getElementById('openAnotherBtn');
+                
+                // Контролы скорости
+                this.speedSlider = document.getElementById('speedSlider');
+                this.speedValue = document.getElementById('speedValue');
+                this.decreaseSpeedBtn = document.getElementById('decreaseSpeedBtn');
+                this.increaseSpeedBtn = document.getElementById('increaseSpeedBtn');
+                
+                // Файлы
+                this.fileInput = document.getElementById('fileInput');
+                this.browseFilesBtn = document.getElementById('browseFilesBtn');
+                
+                // Модальные окна
+                this.settingsModal = document.getElementById('settingsModal');
+                
+                // Настройки
+                this.settingsBtn = document.getElementById('settingsBtn');
+                this.fontSizeSlider = document.getElementById('fontSizeSlider');
+                this.fontSizeValue = document.getElementById('fontSizeValue');
+                this.themeSelect = document.getElementById('themeSelect');
+                this.pausePunctuation = document.getElementById('pausePunctuation');
+                this.showAnchor = document.getElementById('showAnchor');
+                this.saveSettingsBtn = document.getElementById('saveSettingsBtn');
+                this.closeSettingsBtn = document.getElementById('closeSettingsBtn');
+                
+                // Навигация
+                this.aboutBtn = document.getElementById('aboutBtn');
+                this.startReadingBtn = document.getElementById('startReadingBtn');
+                
+                // Полноэкранный режим
+                this.fullscreenBtn = document.getElementById('fullscreenBtn');
+            }
+
+            bindEvents() {
+                // Навигация
+                this.aboutBtn.addEventListener('click', () => this.showAbout());
+                this.startReadingBtn.addEventListener('click', () => this.showReaderScreen());
+                
+                // Файлы
+                this.browseFilesBtn.addEventListener('click', () => this.fileInput.click());
+                this.fileInput.addEventListener('change', (e) => this.handleFileSelect(e));
+                this.setupDragAndDrop();
+                
+                // Управление воспроизведением
+                this.playPauseBtn.addEventListener('click', () => this.togglePlayPause());
+                this.prevWordBtn.addEventListener('click', () => this.player.previousWord());
+                this.nextWordBtn.addEventListener('click', () => this.player.nextWord());
+                this.openAnotherBtn.addEventListener('click', () => this.openAnotherDocument());
+                
+                // Скорость
+                this.speedSlider.addEventListener('input', (e) => this.updateSpeed(parseInt(e.target.value)));
+                this.decreaseSpeedBtn.addEventListener('click', () => this.adjustSpeed(-10));
+                this.increaseSpeedBtn.addEventListener('click', () => this.adjustSpeed(10));
+                
+                // Настройки
+                this.settingsBtn.addEventListener('click', () => this.showSettings());
+                this.saveSettingsBtn.addEventListener('click', () => this.saveSettings());
+                this.closeSettingsBtn.addEventListener('click', () => this.hideSettings());
+                this.fontSizeSlider.addEventListener('input', (e) => this.updateFontSize(e.target.value));
+                this.themeSelect.addEventListener('change', () => this.applyTheme(this.themeSelect.value));
+                
+                // Полноэкранный режим
+                this.fullscreenBtn.addEventListener('click', () => this.toggleFullscreen());
+                
+                // Горячие клавиши
+                document.addEventListener('keydown', (e) => this.handleKeydown(e));
+                
+                // Настройка колбэков плеера
+                this.player.setCallbacks({
+                    onWordChange: (word) => this.updateWordDisplay(word),
+                    onPlayStateChange: (isPlaying) => this.updatePlayButton(isPlaying),
+                    onProgress: (progress) => this.updateProgress(progress)
+                });
+            }
+
+            showIntroScreen() {
+                this.introScreen.style.display = 'block';
+                this.readerScreen.classList.remove('active');
+            }
+
+            showReaderScreen() {
+                this.introScreen.style.display = 'none';
+                this.readerScreen.classList.add('active');
+            }
+
+            showAbout() {
+                Utils.showNotification('SpeedReader - приложение для тренировки скорочтения. Поддерживает все популярные текстовые форматы: TXT, PDF, DOC/DOCX, RTF, EPUB, ODT, Excel и другие!', 'info', 6000);
+            }
+
+            setupDragAndDrop() {
+                const dropZone = this.fileDropZone;
+                
+                ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                    dropZone.addEventListener(eventName, this.preventDefaults, false);
+                });
+
+                ['dragenter', 'dragover'].forEach(eventName => {
+                    dropZone.addEventListener(eventName, () => {
+                        dropZone.classList.add('drag-over');
+                    }, false);
+                });
+
+                ['dragleave', 'drop'].forEach(eventName => {
+                    dropZone.addEventListener(eventName, () => {
+                        dropZone.classList.remove('drag-over');
+                    }, false);
+                });
+
+                dropZone.addEventListener('drop', (e) => {
+                    const files = e.dataTransfer.files;
+                    if (files.length > 0) {
+                        this.handleFiles(files);
+                    }
+                }, false);
+            }
+
+            preventDefaults(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+
+            async handleFiles(files) {
+                const file = files[0];
+                if (!file) return;
+                
+                // Проверка размера файла
+                if (file.size > 10 * 1024 * 1024) {
+                    Utils.showNotification('Файл слишком большой. Максимальный размер: 10 МБ', 'error');
+                    return;
+                }
+                
+                await this.loadFile(file);
+            }
+
+            handleFileSelect(e) {
+                if (e.target.files.length > 0) {
+                    this.handleFiles(e.target.files);
+                    e.target.value = '';
+                }
+            }
+
+            async loadFile(file) {
+                try {
+                    this.showLoadingState(file);
+                    const arrayBuffer = await Utils.readFileAsArrayBuffer(file);
+                    
+                    try {
+                        // Используем универсальный экстрактор текста
+                        const text = await Utils.extractTextFromFile(file, arrayBuffer);
+                        this.parsedText = await this.parser.parseText(text, 'auto');
+                        
+                        this.player.loadText(this.parsedText);
+                        this.currentFile = file;
+                        this.isFileLoaded = true;
+                        
+                        this.showReadingArea();
+                        this.updateWordDisplay(this.player.getCurrentWord());
+                        this.updateFileInfo(file);
+                        
+                        Utils.showNotification(`Файл "${file.name}" успешно загружен`, 'success');
+                        
+                    } catch (error) {
+                        console.log('Автообработка не сработала, пробуем базовое декодирование');
+                        this.tryBasicDecoding(file, arrayBuffer);
+                    }
+                    
+                } catch (error) {
+                    Utils.showNotification('Ошибка загрузки файла: ' + error.message, 'error');
+                    this.resetFileState();
+                }
+            }
+
+            async tryBasicDecoding(file, arrayBuffer) {
+                try {
+                    const text = await Utils.decodeText(arrayBuffer, 'auto');
+                    this.parsedText = await this.parser.parseText(text, 'auto');
+                    
+                    this.player.loadText(this.parsedText);
+                    this.currentFile = file;
+                    this.isFileLoaded = true;
+                    
+                    this.showReadingArea();
+                    this.updateWordDisplay(this.player.getCurrentWord());
+                    this.updateFileInfo(file);
+                    
+                    Utils.showNotification(`Файл загружен (базовое декодирование)`, 'success');
+                    
+                } catch (error) {
+                    Utils.showNotification('Не удалось обработать файл. Возможно, формат не поддерживается.', 'error');
+                    this.resetFileState();
+                }
+            }
+
+            openAnotherDocument() {
+                if (this.isFileLoaded && this.player.currentIndex > 0) {
+                    if (!confirm('Вы уверены? Весь прогресс будет потерян.')) {
+                        return;
+                    }
+                }
+                
+                this.player.pause();
+                this.resetFileState();
+                this.fileDropZone.style.display = 'block';
+                this.readingArea.classList.remove('active');
+                this.fileInfoBar.classList.remove('active');
+                
+                Utils.showNotification('Выберите новый файл для чтения', 'info');
+            }
+
+            showLoadingState(file) {
+                const extension = file.name.toLowerCase().split('.').pop();
+                this.fileDropZone.innerHTML = `<div class="loading">Обработка ${extension.toUpperCase()} файла...</div>`;
+            }
+
+            resetFileState() {
+                this.isFileLoaded = false;
+                this.currentFile = null;
+                this.parsedText = null;
+                this.fileDropZone.innerHTML = `
+                    <div class="drop-zone-content">
+                        <div class="drop-icon">📁</div>
+                        <h3>Загрузите текстовый файл</h3>
+                        <p>Перетащите файл сюда или выберите его на компьютере</p>
+                        
+                        <div class="supported-formats">
+                            <span class="format-badge">TXT</span>
+                            <span class="format-badge">PDF</span>
+                            <span class="format-badge">DOC/DOCX</span>
+                            <span class="format-badge">RTF</span>
+                            <span class="format-badge">EPUB</span>
+                            <span class="format-badge">ODT</span>
+                            <span class="format-badge">XLS/XLSX</span>
+                        </div>
+                        
+                        <p class="file-info">Максимальный размер: 10 МБ</p>
+                        <button class="btn btn-secondary" id="browseFilesBtn">Выберите файл</button>
+                    </div>
+                `;
+                // Re-bind events
+                this.browseFilesBtn = document.getElementById('browseFilesBtn');
+                this.browseFilesBtn.addEventListener('click', () => this.fileInput.click());
+                this.readingArea.classList.remove('active');
+                this.fileInfoBar.classList.remove('active');
+            }
+
+            showReadingArea() {
+                this.fileDropZone.style.display = 'none';
+                this.readingArea.classList.add('active');
+                this.fileInfoBar.classList.add('active');
+                this.enableControlButtons();
+            }
+
+            updateFileInfo(file) {
+                this.fileName.textContent = file.name;
+                const stats = this.parsedText.stats;
+                this.fileStats.textContent = `${stats.wordCount} слов, ~${stats.estimatedReadingTime} мин.`;
+            }
+
+            enableControlButtons() {
+                this.playPauseBtn.disabled = false;
+                this.prevWordBtn.disabled = false;
+                this.nextWordBtn.disabled = false;
+                this.openAnotherBtn.disabled = false;
+            }
+
+            updateWordDisplay(word) {
+                if (!word) {
+                    this.currentWord.textContent = '---';
+                    return;
+                }
+                
+                this.currentWord.classList.remove('fade-in');
+                void this.currentWord.offsetWidth;
+                this.currentWord.classList.add('fade-in');
+                
+                if (word.display) {
+                    this.currentWord.innerHTML = `
+                        ${word.display.before}<span class="anchor">${word.display.anchor}</span>${word.display.after}
+                    `;
+                } else {
+                    this.currentWord.textContent = word.content;
+                }
+            }
+
+            updatePlayButton(isPlaying) {
+                this.playPauseBtn.textContent = isPlaying ? '⏸️' : '▶️';
+            }
+
+            updateProgress(progress) {
+                this.progressFill.style.width = `${progress}%`;
+                this.progressText.textContent = `${Math.round(progress)}%`;
+            }
+
+            togglePlayPause() {
+                if (!this.isFileLoaded) {
+                    Utils.showNotification('Сначала загрузите файл для чтения', 'warning');
+                    return;
+                }
+
+                if (this.player.isPlaying) {
+                    this.player.pause();
+                } else {
+                    this.player.play();
+                }
+            }
+
+            updateSpeed(wpm) {
+                this.speed = wpm;
+                this.speedValue.textContent = wpm;
+                this.speedSlider.value = wpm;
+                this.player.setSpeed(wpm);
+                this.saveSettings();
+            }
+
+            adjustSpeed(delta) {
+                const newSpeed = parseInt(this.speedSlider.value) + delta;
+                this.updateSpeed(Math.max(60, Math.min(1200, newSpeed)));
+            }
+
+            showSettings() {
+                this.settingsModal.classList.add('active');
+            }
+
+            hideSettings() {
+                this.settingsModal.classList.remove('active');
+            }
+
+            loadSettings() {
+                const settings = JSON.parse(localStorage.getItem('speedReader_settings') || '{}');
+                
+                if (settings.speed) {
+                    this.updateSpeed(settings.speed);
+                }
+                
+                if (settings.theme) {
+                    this.themeSelect.value = settings.theme;
+                    this.applyTheme(settings.theme);
+                }
+                
+                if (settings.fontSize) {
+                    this.fontSizeSlider.value = settings.fontSize;
+                    this.updateFontSize(settings.fontSize);
+                }
+                
+                if (settings.player) {
+                    this.player.settings = { ...this.player.settings, ...settings.player };
+                    this.pausePunctuation.checked = this.player.settings.pauseAfterPunctuation;
+                    this.showAnchor.checked = this.player.settings.showAnchor;
+                }
+            }
+
+            saveSettings() {
+                const settings = {
+                    speed: this.speed,
+                    theme: this.themeSelect.value,
+                    fontSize: this.fontSizeSlider.value,
+                    player: {
+                        pauseAfterPunctuation: this.pausePunctuation.checked,
+                        showAnchor: this.showAnchor.checked
+                    }
+                };
+                
+                localStorage.setItem('speedReader_settings', JSON.stringify(settings));
+                this.applySettings();
+                this.hideSettings();
+                Utils.showNotification('Настройки сохранены', 'success');
+            }
+
+            applySettings() {
+                this.applyTheme(this.themeSelect.value);
+                this.player.settings.pauseAfterPunctuation = this.pausePunctuation.checked;
+                this.player.settings.showAnchor = this.showAnchor.checked;
+            }
+
+            applyTheme(theme) {
+                document.body.setAttribute('data-theme', theme);
+            }
+
+            updateFontSize(size) {
+                this.fontSizeValue.textContent = `${size}px`;
+                document.documentElement.style.setProperty('--word-font-size', `${size}px`);
+            }
+
+            handleKeydown(e) {
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+                
+                switch(e.code) {
+                    case 'Space':
+                        e.preventDefault();
+                        this.togglePlayPause();
+                        break;
+                    case 'ArrowLeft':
+                        e.preventDefault();
+                        this.player.previousWord();
+                        break;
+                    case 'ArrowRight':
+                        e.preventDefault();
+                        this.player.nextWord();
+                        break;
+                    case 'ArrowUp':
+                        e.preventDefault();
+                        this.adjustSpeed(10);
+                        break;
+                    case 'ArrowDown':
+                        e.preventDefault();
+                        this.adjustSpeed(-10);
+                        break;
+                    case 'KeyF':
+                        e.preventDefault();
+                        this.toggleFullscreen();
+                        break;
+                }
+            }
+
+            toggleFullscreen() {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(err => {
+                        Utils.showNotification('Ошибка при переходе в полноэкранный режим', 'error');
+                    });
+                } else {
+                    document.exitFullscreen();
+                }
+            }
+        }
+
+        // Инициализация приложения
+        document.addEventListener('DOMContentLoaded', () => {
+            new SpeedReaderApp();
+        });
+    </script>
+</body>
+</html>
